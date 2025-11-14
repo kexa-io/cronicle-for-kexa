@@ -131,9 +131,21 @@ ENV_VARS="$ENV_VARS -e INIT_PREMIUM_MODE=${INIT_PREMIUM_MODE:-false}"
 
 echo "Running Kexa in persistent container..."
 
-docker exec $ENV_VARS $CONTAINER_ID sh -c "cd /app && exec bun run Kexa/main.ts" || {
-    echo "Failed to run Kexa"
-    handle_error $LINENO
-}
+trap - ERR
 
-echo "Kexa executed successfully"
+docker exec $ENV_VARS $CONTAINER_ID sh -c "cd /app && exec bun run Kexa/main.ts"
+KEXA_EXIT_CODE=$?
+
+trap 'handle_error $LINENO' ERR
+
+if [ $KEXA_EXIT_CODE -eq 0 ]; then
+    echo "Kexa scan completed successfully - no issues found"
+elif [ $KEXA_EXIT_CODE -eq 1 ]; then
+    echo "Kexa scan completed successfully - errors/fatals found in results"
+elif [ $KEXA_EXIT_CODE -eq 255 ]; then
+    echo "Failed to run Kexa - scan did not complete properly"
+    exit 1
+else
+    echo "Failed to run Kexa - unexpected exit code: $KEXA_EXIT_CODE"
+    exit 1
+fi
